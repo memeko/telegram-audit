@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Ревизия Telegram · посты на проверку</title>
+<style>
+:root{color-scheme:light;--text:#312a36;--muted:#655b67;--surface:#fff;--line:#e4dae4;--accent:#67416a}
+*{box-sizing:border-box}body{margin:0;background:#f8f4f7;color:var(--text);font:16px/1.53 system-ui,sans-serif}main{max-width:1180px;margin:auto;padding:28px 20px 52px}
+h1{font-size:clamp(29px,5vw,47px);line-height:1.04;margin:7px 0 14px}h2{font-size:20px;margin:0 0 10px}.eyebrow{font-size:13px;font-weight:750;color:var(--accent);letter-spacing:.07em;text-transform:uppercase}
+p{margin:8px 0 13px}.note,.small{color:var(--muted);font-size:14px}.panel{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:17px 19px;margin-top:16px}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:end}.row>label{min-width:135px}.row>label.grow{flex:1;min-width:220px}
+label{display:block;font-weight:640;font-size:14px}input,select,textarea,button{font:inherit}input:not([type=checkbox]),select,textarea{width:100%;margin-top:5px;border:1px solid #bcaebd;border-radius:8px;background:#fff;color:var(--text);padding:8px}
+input[type=checkbox]{accent-color:var(--accent)}textarea{font:14px/1.45 ui-monospace,monospace;min-height:188px;resize:vertical}
+button{border:1px solid var(--accent);border-radius:8px;padding:8px 13px;background:#fff;color:var(--accent);cursor:pointer}button.primary{background:var(--accent);color:#fff;font-weight:700}button[disabled]{opacity:.47;cursor:default}
+a{color:#5d3261;overflow-wrap:anywhere}summary{cursor:pointer;font-weight:700}.check{margin:14px 0;display:flex;flex-wrap:wrap;gap:8px 18px}.check label{font-weight:500}.results{overflow:auto}
+table{width:100%;border-collapse:collapse;min-width:720px}th,td{text-align:left;vertical-align:top;padding:10px;border-bottom:1px solid var(--line)}th{background:#f1e8f1;font-size:14px}.start{white-space:pre-wrap;overflow-wrap:anywhere;min-width:210px}
+.badge{white-space:nowrap;font-size:13px;font-weight:750;color:#634567}.high{color:#9e391e}.status{white-space:pre-wrap}.err{color:#922b1b}.actions{margin-top:12px}.foot{margin-top:20px}[hidden]{display:none!important}
+</style></head>
+<body><main><div class="eyebrow">Локальная проверка экспорта</div><h1>Ревизия Telegram</h1>
+<p>Найдёт кандидатов для <strong>ручной</strong> проверки, даже если ссылка спрятана за словом «тут». Не определяет, что юридически является рекламой. Файл не загружается на сервер, посты не изменяются.</p>
+<section class="panel"><h2>1. Загрузить и проверить</h2>
+<div class="row"><label class="grow">JSON из Telegram Desktop<input type="file" id="file" accept=".json,application/json,text/plain"></label><label class="grow">Публичный @username канала (необязательно)<input id="user" type="text" placeholder="@название_канала" autocomplete="off"></label>
+<label>Посты от<input type="date" id="from"></label><label>Посты до<input type="date" id="to"></label></div>
+<p class="small">Без @username используются ссылки t.me/c/… из ID канала. Они могут открываться только при наличии доступа. В экспорте нескольких чатов @username применяется только к выбранному каналу.</p>
+<label id="scope" hidden>Чат или канал<select id="chat"></select></label>
+<div class="check"><label><input id="external" type="checkbox" checked> Все внешние ссылки</label><label><input id="tg" type="checkbox"> Все ссылки Telegram</label><label><input id="media" type="checkbox"> Медиа без текста</label></div>
+<details><summary>Маски поиска</summary><p class="small">Одна строка на категорию: название: слово, слово*, фраза. Звёздочка заменяет часть одного слова; без неё ищем целое слово. Например, <code>билет*</code> найдёт «билеты», а <code>купи</code> не найдёт «купил». <code>ё</code> и <code>е</code> считаются одинаковыми. Начните категорию с <code>!</code> для усиленного сигнала.</p><label>Редактируемый словарь<textarea id="rules" spellcheck="false"></textarea></label><button id="reset" type="button">Сбросить маски</button></details>
+<div class="row actions"><button class="primary" id="run" type="button">Проверить</button></div><p class="status" id="status" role="status">Выбери файл result.json.</p></section>
+<section class="panel" id="output" hidden><h2>2. Перепроверить находки</h2><div class="row">
+<label>Сигналы<select id="tier"><option value="">Все сигналы</option><option value="1">Сильный</option><option value="2">Контекст</option><option value="3">Без текста</option></select></label>
+<label class="grow">Фильтр по тексту, ID или причине<input id="filter" type="search" placeholder="Например, фестиваль"></label>
+<button id="csv" type="button">Скачать отбор CSV</button></div>
+<p class="small">«Сильный» — приоритет проверки, а не решение удалить. «Исторический закреп» означает только, что в выгрузке есть запись о закреплении.</p>
+<div class="results"><table><thead><tr><th>Дата и пост</th><th>Начало поста</th><th>Сигналы и найденные адреса</th></tr></thead><tbody id="rows"></tbody></table></div>
+<div class="row actions"><button id="prev" type="button">Назад</button><button id="next" type="button">Дальше</button><span id="paging" class="small"></span></div></section>
+<section class="panel" id="export" hidden><h2>3. Подготовить пакет для языковой модели</h2>
+<p class="small">JSON включает текст, начало, ID, дату, ссылку и найденные сигналы. Реакции, служебные поля и пути к файлам не передаются. Перед загрузкой в стороннюю модель проверь содержимое на чувствительные данные.</p>
+<div class="row"><label>Режим<select id="mode"><option value="hits">Кандидаты из таблицы</option><option value="all">Все посты в диапазоне дат</option></select></label>
+<label>Номер пакета<input id="batch" type="number" min="1" value="1"></label><button id="pack" type="button">Скачать JSON-пакет</button></div>
+<p class="small" id="binfo"></p></section>
+<p class="small foot">Не читает содержимое фото/видео, не открывает адреса из постов, не проверяет наличие билетов или срок промокода. Перепроверь медиа и договорённости отдельно.</p>
+</main><script>
+"use strict";
+const DEFAULT = [
+"! Промокод и скидка: промокод*, промо-код*, код на скидку, скидк*, купон*, по моему коду, promo code, promocode*",
+"! Покупка: купи, купите, купить, покупай, покупайте, приобрести, приобретайте, закажи, закажите, заказать, оплатить, оформить заказ",
+"! Срочность и продажа: успей*, осталось мест*, последн* билет*, последн* слот*, продажа билет*, в продаж*, предпродаж*, ранн* цен*",
+"Оплата и партнёрская ссылка: предоплат*, депозит*, оплат* по ссылке, перевест* по номеру, оплата в лс, реферальн* ссылк*, партнерск* ссылк*, партнерск* код*, % с продажи",
+"Подписка и переход: подпишись, подпишитесь, подписаться, подписка на, переходи, переходите, перейти по ссылке, ссылка в закрепе, по моей ссылке",
+"Запись и бронь: записаться, записывайтесь, запись открыта, запись на, забронируй*, забронировать, бронь, свободн* слот*, мест* осталось, свободн* окн*, booking, пишите в лс, запись в личку",
+"Цена и билет: билет*, цен*, прайс*, стоимость*, стоимост*, тариф*, аренда, рубл*",
+"Мероприятие: фестивал*, дефиле, афиш*, спецгост*, мастер-класс*, регистрац*, зарегистрироваться, участи*",
+"Розыгрыш и челлендж: розыгрыш*, разыгрыва*, приз*, репост*, сделай репост, челлендж*, giveaway*, конкурс*",
+"Партнёрство: партнер*, спонсор*, бартер*, интеграци*, по приглашению, при поддержке, амбассадор*, реклам*, erid",
+"Услуги и кредиты: фото*, фотостуди*, локаци*, съемк*, крафтер*, гример*, портфоли*"
+].join("\n");
+// Не искать «ценный», «цензура» и «фотография» только по короткому корню.
+const DEFAULT_RULES=DEFAULT.replace("билет*, цен*, прайс*", "билет*, цена, цене, цену, цены, ценой, ценам, ценах, прайс*").replace("фото*, фотостуди*", "фотограф, фотографа, фотографу, фотографом, фотостуди*");
+const $=id=>document.getElementById(id);
+const D=u=>typeof u==="string"&&/^[1-9]\d{0,18}$/.test(u);
+const nrm=s=>String(s??"").normalize("NFC").toLowerCase().replace(/ё/g,"е").replace(/[\u00ad\u200b\u200e\u200f\u2060\ufeff]/g,"").replace(/[‐‑‒–—−]/g,"-");
+const norm=s=>nrm(s).replace(/\s+/g," ").trim();
+const str=x=>typeof x==="string"?x:"";
+const separate="[^\\p{L}\\p{M}\\p{N}]";
+function parseRules(spec){
+ if(spec.length>12000)throw Error("Словарь слишком большой.");
+ return spec.split(/\r?\n/).flatMap((line,i)=>{
+  line=line.trim();if(!line||line.startsWith("#"))return [];
+  const colon=line.indexOf(":"); if(colon<1)throw Error("Добавь двоеточие в строку масок "+(i+1)+".");
+  const high=line.startsWith("!");const label=line.slice(high?1:0,colon).trim();
+  const terms=line.slice(colon+1).split(",").map(norm).filter(Boolean);
+  if(!label||terms.length>100||terms.some(t=>t.length>80||!/[\p{L}\p{N}]/u.test(t)||t.split("*").length>6))throw Error("Проверь маски в строке "+(i+1)+".");
+  const safe=t=>Array.from(t).map(c=>c==="*"?"[\\p{L}\\p{M}\\p{N}]{0,40}":c===" "?"\\s+":/^[\p{L}\p{N}-]$/u.test(c)?c:"\\u{"+c.codePointAt(0).toString(16)+"}").join("");
+  return terms.length?[{label,high,rx:new RegExp("(?:^|"+separate+")("+terms.map(safe).join("|")+")(?=$|"+separate+")","u")}]:[];
+ });
+}
+function fragments(v){
+ if(typeof v==="string")return v;
+ if(Array.isArray(v))return v.map(fragments).join("");
+ if(v&&typeof v==="object"){if("text"in v)return fragments(v.text);if(v.type==="line_break")return "\n";}
+ return "";
+}
+function viewText(m){
+ const raw=fragments(m.text)||fragments(m.text_entities)||fragments(m.caption);
+ if(raw.trim()||!Array.isArray(m.rich_message?.blocks))return raw;
+ function block(b){if(!b||typeof b!=="object")return "";return [
+  fragments(b.text),fragments(b.caption?.text ?? b.caption),fragments(b.caption?.credit),
+  ...["items","blocks","rows"].flatMap(k=>Array.isArray(b[k])?b[k].map(block):[])
+ ].filter(Boolean).join("\n");}
+ return m.rich_message.blocks.map(block).filter(Boolean).join("\n")||raw;
+}
+function buttons(m){
+ const nodes=[m.inline_bot_buttons,m.inline_keyboard,m.reply_markup?.inline_keyboard];
+ return nodes.flat(3).filter(x=>x&&typeof x==="object"&&!Array.isArray(x)).map(b=>({text:str(b.text),url:str(b.url)||str(b.href)||(b.type==="url"?str(b.data):"")}));
+}
+const market=h=>/(^|\.)(wildberries\.ru|wb\.ru|ozon\.ru|ozon\.com|market\.yandex\.ru|megamarket\.ru|aliexpress\.ru|aliexpress\.com|avito\.ru|livemaster\.ru|etsy\.com)$/.test(h);
+const ticket=h=>/(^|\.)(fanpass\.ru|timepad\.ru|ticketscloud\.com|qtickets\.ru|ticketland\.ru|kassir\.ru|afisha\.ru|radario\.ru)$/.test(h);
+const shortener=h=>/(^|\.)(clck\.ru|bit\.ly|vk\.cc|goo\.gl|t\.co|tinyurl\.com|taplink\.cc|linktr\.ee|tilda\.ws)$/.test(h);
+function allLinks(m,body,btn){
+ const map=new Map();
+ function add(raw,anchor=""){
+  let v=str(raw).trim().replace(/[.,;:!?»”]+$/g,"");if(!v)return;
+  if(v.endsWith(")")&&!v.includes("("))v=v.replace(/\)+$/,"");
+  if(!/^[a-z][a-z0-9+.-]*:/i.test(v))v="https://"+v.replace(/^\/\//,"");
+  try{
+   const url=new URL(v);if(!["http:","https:"].includes(url.protocol)||!url.hostname.includes(".")||url.username||url.password)return;
+   const h=url.hostname.toLowerCase().replace(/\.$/,""); const type=market(h)?"маркетплейс":ticket(h)?"билетная площадка":shortener(h)?"посредник / короткая ссылка":/(^|\.)(t\.me|telegram\.me|telegram\.dog)$/.test(h)?"Telegram":"внешняя";
+   if(!map.has(url.href)||(!map.get(url.href).anchor&&anchor))map.set(url.href,{url:url.href,anchor:anchor.slice(0,200),type});
+  }catch{}
+ }
+ for(const hit of body.matchAll(/(?:https?:\/\/|www\.|(?:t\.me|telegram\.me|vk\.cc)\/)[^\s<>"«»“”]+|(?:[\p{L}\d](?:[\p{L}\d-]*[\p{L}\d])?\.)+(?:ru|рф|com|net|org|io|app|me|ai|su|cc|store|shop|online)(?=\/|[^\p{L}\d]|$)(?:\/[^\s<>"«»“”]*)?/giu)){
+  const prev=body[hit.index-1]; if(!prev||!/[\p{L}\p{N}@./_-]/u.test(prev))add(hit[0]);
+ }
+ function rich(o,depth=0){
+  if(!o||typeof o!=="object"||depth>32)return;
+  if(Array.isArray(o)){o.forEach(x=>rich(x,depth+1));return;}
+  if(typeof o.href==="string"||typeof o.url==="string")add(o.href||o.url,fragments(o.text));
+  else if(o.type==="link"&&typeof o.text==="string")add(o.text);
+  Object.values(o).forEach(val=>{if(val&&typeof val==="object")rich(val,depth+1);});
+ }
+ rich(m.text);rich(m.text_entities);rich(m.rich_message);btn.forEach(x=>add(x.url,x.text));
+ return Array.from(map.values());
+}
+const seq=x=>String(x??"").replace(/^-100(?=\d+$)/,"");
+function postURL(chat,id,user=""){
+ if(!["public_channel","private_channel","public_supergroup","private_supergroup","channel","supergroup"].includes(chat.type)||!D(String(id)))return "";
+ if(user)return "https://t.me/"+user+"/"+id;
+ const c=seq(chat.id);return D(c)?"https://t.me/c/"+c+"/"+id:"";
+}
+function inventory(root){
+ if(Array.isArray(root?.messages))return [root];
+ if(Array.isArray(root?.chats?.list))return root.chats.list.filter(x=>Array.isArray(x?.messages));
+ if(Array.isArray(root?.chats))return root.chats.filter(x=>Array.isArray(x?.messages));
+ return [];
+}
+function scan(chat,opt){
+ const items=chat.messages.filter(m=>m&&typeof m==="object");
+ const pinned=new Set(items.filter(m=>m.type==="service"&&m.action==="pin_message").map(m=>String(m.message_id??"")));
+ return items.filter(m=>m.type==="message").flatMap(m=>{
+  const date=str(m.date);if((opt.from&&(!date||date.slice(0,10)<opt.from))||(opt.to&&(!date||date.slice(0,10)>opt.to)))return [];
+  const id=m.id??"";const body=viewText(m);const btn=buttons(m);const links=allLinks(m,body,btn);const plain=norm(body+"\n"+btn.map(x=>x.text).join("\n"));
+  const media=!!(m.photo||m.file||m.media_type||m.rich_message||m.sticker_emoji); const forwarded=Boolean(m.forwarded_from||m.forwarded_from_id);
+  const detected=opt.rules.flatMap(r=>{const match=r.rx.exec(plain);return match?[{category:r.label,match:match[1],strong:r.high}]:[]});
+  const visibleLinks=links.filter(l=>l.type==="Telegram"?opt.tg:opt.external||l.type!=="внешняя");
+  const strong=detected.filter(x=>x.strong);
+  const wantsPin=pinned.has(String(id));const start=body.trimStart().slice(0,132)||"[без текста]";
+  let pr=0;
+  if(detected.length||visibleLinks.length) pr=(strong.some(s=>s.category==="Промокод и скидка")||strong.length>=2||(strong.length>0&&links.length>0))?1:2;
+  else if(opt.media&&media&&!body.trim())pr=3;
+  return [{id,date,post_url:postURL(chat,id,opt.user),start,text:body,
+   links,buttons:btn.filter(b=>b.text||b.url),matches:detected,priority:pr,
+   historical_pin:wantsPin,forwarded,has_media:media}];
+ });
+}
+const PAGE=40;
+let rootFile=null,chats=[],all=[],candidate=[],filtered=[],page=0,packages=[],selected=null;
+$("rules").value=DEFAULT_RULES;
+$("reset").onclick=()=>{$("rules").value=DEFAULT_RULES;};
+function status(s,bad=false){$("status").textContent=s;$("status").classList.toggle("err",bad);}
+$("file").onchange=async()=>{rootFile=null;$("scope").hidden=true;$("output").hidden=true;$("export").hidden=true;await run();};
+$("run").onclick=run;$("chat").onchange=run;
+$("tier").onchange=()=>refresh(true);$("filter").oninput=()=>refresh(true);
+$("prev").onclick=()=>{page--;draw();};$("next").onclick=()=>{page++;draw();};
+$("mode").onchange=prepare;$("batch").oninput=updateBatch;
+async function run(){
+ const f=$("file").files[0]; if(!f){status("Выбери файл result.json.");return;}
+ if(f.size>100*1024*1024){status("Файл больше 100 МиБ. Выгрузи один канал или меньший диапазон отдельно.",true);return;}
+ const user=$("user").value.trim().replace(/^@/,"");
+ if(user&&!/^[A-Za-z][A-Za-z0-9_]{3,31}$/.test(user)){status("Введи только публичный @username, не URL.",true);return;}
+ const from=$("from").value,to=$("to").value;
+ if(from&&to&&from>to){status("Начальная дата позже конечной.",true);return;}
+ $("run").disabled=true;$("output").hidden=true;$("export").hidden=true;status("Читаю и проверяю локально…");
+ try{
+  if(rootFile!==f){
+   const j=JSON.parse((await f.text()).replace(/^\uFEFF/,""));chats=inventory(j);if(!chats.length)throw Error("Не найден массив сообщений Telegram Desktop.");
+   const choices=chats.map((c,i)=>new Option((str(c.name)||"Без названия")+" · "+c.messages.length,i));$("chat").replaceChildren(...choices);
+   $("scope").hidden=chats.length===1;rootFile=f;
+  }
+  selected=chats[Number($("chat").value)||0];
+  const rules=parseRules($("rules").value);
+  all=scan(selected,{rules,user,from,to,external:$("external").checked,tg:$("tg").checked,media:$("media").checked});
+  candidate=all.filter(x=>x.priority).sort((a,b)=>a.priority-b.priority||b.date.localeCompare(a.date)||Number(b.id)-Number(a.id));
+  const service=selected.messages.filter(x=>x?.type==="service").length;
+  status("Проверено постов: "+all.length+" · кандидатов: "+candidate.length+" · служебных записей в экспорте (не посты): "+service);
+  $("output").hidden=false;$("export").hidden=false;refresh(true);
+ }catch(e){status("Не получилось прочитать или проверить файл: "+e.message,true);}
+ finally{$("run").disabled=false;}
+}
+function cell(tr,txt,cls=""){const td=tr.insertCell();td.textContent=txt;if(cls)td.className=cls;return td;}
+function refresh(reset=false){
+ const q=norm($("filter").value), tier=$("tier").value;
+ filtered=candidate.filter(r=>(!tier||String(r.priority)===tier)&&(!q||norm([r.id,r.date,r.text,...r.matches.flatMap(x=>[x.category,x.match]),...r.links.map(l=>l.url)].join(" ")).includes(q)));
+ if(reset)page=0;draw();
+ if($("mode").value==="hits"||reset)prepare();
+}
+function draw(){
+ const body=$("rows");body.replaceChildren();
+ for(const r of filtered.slice(page*PAGE,page*PAGE+PAGE)){
+  const tr=body.insertRow(), when=cell(tr,r.date.replace("T"," ")+"\n","start");
+  if(r.post_url){const a=document.createElement("a");a.textContent="Открыть #"+r.id;a.href=r.post_url;a.target="_blank";a.rel="noopener noreferrer";when.append(a);}else when.append("#"+r.id+" · нет ссылки");
+  cell(tr,r.start,"start");const reason=cell(tr,"");
+  const tag=document.createElement("div");tag.className="badge"+(r.priority===1?" high":""); tag.textContent=["","Сильный","Контекст","Без текста"][r.priority];reason.append(tag);
+  const parts=[...r.matches.map(m=>m.category+": «"+m.match+"»"),...r.links.slice(0,6).map(l=>l.type+": "+l.url+(l.anchor?" («"+l.anchor+"»)":""))];
+  if(r.links.length>6)parts.push("… остальные ссылки есть в CSV");
+  if(r.buttons.length)parts.push("Кнопки: "+r.buttons.map(b=>b.text).filter(Boolean).join(", "));
+  if(r.forwarded)parts.push("Репост");
+  if(r.historical_pin)parts.push("Исторический закреп");
+  const d=document.createElement("div");d.className="small start";d.textContent=parts.join("\n");reason.append(d);
+ }
+ $("paging").textContent=filtered.length?((page*PAGE+1)+"–"+Math.min(page*PAGE+PAGE,filtered.length)+" из "+filtered.length):"Совпадений нет.";
+ $("prev").disabled=page===0;$("next").disabled=(page+1)*PAGE>=filtered.length;$("csv").disabled=filtered.length===0;
+}
+function download(name,data,type){
+ const url=URL.createObjectURL(new Blob([data],{type}));const a=document.createElement("a");a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);
+}
+function csvCell(value){let t=String(value??"");if(/^[\u0000-\u0020]*[=+\-@＝＋－＠]|^[\t\r\n]/u.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"';}
+$("csv").onclick=()=>{
+ const rows=[["Приоритет","ID","Дата","Ссылка на пост","Начало поста","Совпадения","Ссылки из поста","Кнопки","Репост","Исторический закреп"],
+ ...filtered.map(r=>[r.priority,r.id,r.date,r.post_url,r.start,r.matches.map(x=>x.category+": "+x.match).join(" | "),r.links.map(l=>l.type+": "+l.url+(l.anchor?" ("+l.anchor+")":"")).join(" | "),r.buttons.map(b=>b.text).join(" | "),r.forwarded?"да":"",r.historical_pin?"да":""])];
+ download("telegram-manual-review.csv","\uFEFF"+rows.map(row=>row.map(csvCell).join(";")).join("\r\n"),"text/csv;charset=utf-8");
+};
+function prepare(){
+ const posts=$("mode").value==="all"?all:filtered;
+ packages=[];let buf=[],sz=0;
+ for(const p of posts){const n=JSON.stringify(p).length;
+  if(buf.length&&(sz+n>32000||buf.length>=45)){packages.push(buf);buf=[];sz=0;}
+  buf.push(p);sz+=n;
+ }
+ if(buf.length)packages.push(buf);
+ $("batch").value=1;$("batch").max=packages.length||1;updateBatch();
+}
+function updateBatch(){
+ const i=Number($("batch").value)-1, p=packages[i];
+ $("pack").disabled=!p;$("binfo").textContent=packages.length+" пакетов · "+(p?p.length+" постов в выбранном пакете.":"выбери существующий пакет.");
+}
+$("pack").onclick=()=>{
+ const i=Number($("batch").value)-1;
+ const posts=packages[i];if(!posts)return;
+ download("telegram-review-"+(i+1)+"-of-"+packages.length+".json",
+  JSON.stringify({source:"Telegram Desktop",channel_name:selected.name,channel_id:selected.id,mode:$("mode").value,batch:i+1,total_batches:packages.length,posts},null,2),"application/json;charset=utf-8");
+};
+</script></body></html>
