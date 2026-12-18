@@ -23,7 +23,8 @@ table{width:100%;border-collapse:collapse;min-width:720px}th,td{text-align:left;
 <p class="small">Без @username используются ссылки t.me/c/… из ID канала. Они могут открываться только при наличии доступа. В экспорте нескольких чатов @username применяется только к выбранному каналу.</p>
 <label id="scope" hidden>Чат или канал<select id="chat"></select></label>
 <div class="check"><label><input id="external" type="checkbox" checked> Все внешние ссылки</label><label><input id="tg" type="checkbox"> Все ссылки Telegram</label><label><input id="media" type="checkbox"> Медиа без текста</label></div>
-<details><summary>Маски поиска</summary><p class="small">Одна строка на категорию: название: слово, слово*, фраза. Звёздочка заменяет часть одного слова; без неё ищем целое слово. Например, <code>билет*</code> найдёт «билеты», а <code>купи</code> не найдёт «купил». <code>ё</code> и <code>е</code> считаются одинаковыми. Начните категорию с <code>!</code> для усиленного сигнала.</p><label>Редактируемый словарь<textarea id="rules" spellcheck="false"></textarea></label><button id="reset" type="button">Сбросить маски</button></details>
+<p class="small">«Платный контент и подписки»: название или ссылка на площадку вместе с фразой о закрытых материалах либо явное упоминание платной подписки. Призыв оформить доступ повышает приоритет. Одна ссылка на Boosty сама по себе не даёт сильного сигнала.</p>
+<details><summary>Маски поиска</summary><p class="small">Одна строка на категорию: название: слово, слово*, фраза. Звёздочка заменяет часть одного слова; без неё ищем целое слово. Например, <code>билет*</code> найдёт «билеты», а <code>купи</code> не найдёт «купил». <code>ё</code> и <code>е</code> считаются одинаковыми. Начните категорию с <code>!</code> для усиленного сигнала. Для «Платного контента и подписок» приоритет определяется отдельно по призыву оформить доступ.</p><label>Редактируемый словарь<textarea id="rules" spellcheck="false"></textarea></label><button id="reset" type="button">Сбросить маски</button></details>
 <div class="row actions"><button class="primary" id="run" type="button">Проверить</button></div><p class="status" id="status" role="status">Выбери файл result.json.</p></section>
 <section class="panel" id="output" hidden><h2>2. Перепроверить находки</h2><div class="row">
 <label>Сигналы<select id="tier"><option value="">Все сигналы</option><option value="1">Сильный</option><option value="2">Контекст</option><option value="3">Без текста</option></select></label>
@@ -40,6 +41,7 @@ table{width:100%;border-collapse:collapse;min-width:720px}th,td{text-align:left;
 <p class="small foot">Не читает содержимое фото/видео, не открывает адреса из постов, не проверяет наличие билетов или срок промокода. Перепроверь медиа и договорённости отдельно.</p>
 </main><script>
 "use strict";
+const PAID = "Платный контент и подписки";
 const DEFAULT = [
 "! Промокод и скидка: промокод*, промо-код*, код на скидку, скидк*, купон*, по моему коду, promo code, promocode*",
 "! Покупка: купи, купите, купить, покупай, покупайте, приобрести, приобретайте, закажи, закажите, заказать, оплатить, оформить заказ",
@@ -51,6 +53,7 @@ const DEFAULT = [
 "Мероприятие: фестивал*, дефиле, афиш*, спецгост*, мастер-класс*, регистрац*, зарегистрироваться, участи*",
 "Розыгрыш и челлендж: розыгрыш*, разыгрыва*, приз*, репост*, сделай репост, челлендж*, giveaway*, конкурс*",
 "Партнёрство: партнер*, спонсор*, бартер*, интеграци*, по приглашению, при поддержке, амбассадор*, реклам*, erid",
+PAID+": платн* подписк*, платн* уров*, полн* сет*, полн* фотосет*, закрыт* кадр*, закрыт* фотосет*, эксклюзивн* кадр*, эксклюзивн* фотосет*, только для подписчиков, для платных подписчиков, доступ по подписке, подписка за, открыть доступ, откройте доступ, оформить подписку, оформи подписку, оформите подписку",
 "Услуги и кредиты: фото*, фотостуди*, локаци*, съемк*, крафтер*, гример*, портфоли*"
 ].join("\n");
 // Не искать «ценный», «цензура» и «фотография» только по короткому корню.
@@ -95,6 +98,10 @@ function buttons(m){
 const market=h=>/(^|\.)(wildberries\.ru|wb\.ru|ozon\.ru|ozon\.com|market\.yandex\.ru|megamarket\.ru|aliexpress\.ru|aliexpress\.com|avito\.ru|livemaster\.ru|etsy\.com)$/.test(h);
 const ticket=h=>/(^|\.)(fanpass\.ru|timepad\.ru|ticketscloud\.com|qtickets\.ru|ticketland\.ru|kassir\.ru|afisha\.ru|radario\.ru)$/.test(h);
 const shortener=h=>/(^|\.)(clck\.ru|bit\.ly|vk\.cc|goo\.gl|t\.co|tinyurl\.com|taplink\.cc|linktr\.ee|tilda\.ws)$/.test(h);
+const paidHost=h=>/(^|\.)(boosty\.to|patreon\.com|fansly\.com|onlyfans\.com|ko-fi\.com|subscribestar\.com|sponsr\.ru)$/.test(h);
+const paidName=/(?:^|[^\p{L}\p{M}\p{N}])(?:boosty|бусти|patreon|патреон(?:е|а)?|fansly|фансли|onlyfans|онлифанс|ko-fi|subscribestar|sponsr|vk[\s-]+donut|вк[\s-]+донат)(?=$|[^\p{L}\p{M}\p{N}])/u;
+const paidExplicit=/(?:^|[^\p{L}\p{M}\p{N}])(?:платн[\p{L}]*\s+(?:подписк[\p{L}]*|уров[\p{L}]*)|для платных подписчиков|подписка за)(?=$|[^\p{L}\p{M}\p{N}])/u;
+const paidCTA=/(?:^|[^\p{L}\p{M}\p{N}])(?:(?:оформ[\p{L}]*|куп[\p{L}]*|оплат[\p{L}]*|подключ[\p{L}]*)\s+(?:платн[\p{L}]*\s+)?подписк[\p{L}]*|откр(?:ой[\p{L}]*|ыть|оет)\s+доступ|подпишись|подпишитесь|подписывайся|подписывайтесь|подписаться)(?=$|[^\p{L}\p{M}\p{N}])/u;
 function allLinks(m,body,btn){
  const map=new Map();
  function add(raw,anchor=""){
@@ -103,11 +110,11 @@ function allLinks(m,body,btn){
   if(!/^[a-z][a-z0-9+.-]*:/i.test(v))v="https://"+v.replace(/^\/\//,"");
   try{
    const url=new URL(v);if(!["http:","https:"].includes(url.protocol)||!url.hostname.includes(".")||url.username||url.password)return;
-   const h=url.hostname.toLowerCase().replace(/\.$/,""); const type=market(h)?"маркетплейс":ticket(h)?"билетная площадка":shortener(h)?"посредник / короткая ссылка":/(^|\.)(t\.me|telegram\.me|telegram\.dog)$/.test(h)?"Telegram":"внешняя";
+   const h=url.hostname.toLowerCase().replace(/\.$/,""); const type=paidHost(h)||(/^(?:vk\.com|vk\.ru)$/.test(h)&&/^\/donut\//.test(url.pathname))?"платформа подписок":market(h)?"маркетплейс":ticket(h)?"билетная площадка":shortener(h)?"посредник / короткая ссылка":/(^|\.)(t\.me|telegram\.me|telegram\.dog)$/.test(h)?"Telegram":"внешняя";
    if(!map.has(url.href)||(!map.get(url.href).anchor&&anchor))map.set(url.href,{url:url.href,anchor:anchor.slice(0,200),type});
   }catch{}
  }
- for(const hit of body.matchAll(/(?:https?:\/\/|www\.|(?:t\.me|telegram\.me|vk\.cc)\/)[^\s<>"«»“”]+|(?:[\p{L}\d](?:[\p{L}\d-]*[\p{L}\d])?\.)+(?:ru|рф|com|net|org|io|app|me|ai|su|cc|store|shop|online)(?=\/|[^\p{L}\d]|$)(?:\/[^\s<>"«»“”]*)?/giu)){
+ for(const hit of body.matchAll(/(?:https?:\/\/|www\.|(?:t\.me|telegram\.me|vk\.cc|boosty\.to)\/)[^\s<>"«»“”]+|(?:[\p{L}\d](?:[\p{L}\d-]*[\p{L}\d])?\.)+(?:ru|рф|com|net|org|io|app|me|ai|su|cc|to|store|shop|online)(?=\/|[^\p{L}\d]|$)(?:\/[^\s<>"«»“”]*)?/giu)){
   const prev=body[hit.index-1]; if(!prev||!/[\p{L}\p{N}@./_-]/u.test(prev))add(hit[0]);
  }
  function rich(o,depth=0){
@@ -139,12 +146,18 @@ function scan(chat,opt){
   const date=str(m.date);if((opt.from&&(!date||date.slice(0,10)<opt.from))||(opt.to&&(!date||date.slice(0,10)>opt.to)))return [];
   const id=m.id??"";const body=viewText(m);const btn=buttons(m);const links=allLinks(m,body,btn);const plain=norm(body+"\n"+btn.map(x=>x.text).join("\n"));
   const media=!!(m.photo||m.file||m.media_type||m.rich_message||m.sticker_emoji); const forwarded=Boolean(m.forwarded_from||m.forwarded_from_id);
-  const detected=opt.rules.flatMap(r=>{const match=r.rx.exec(plain);return match?[{category:r.label,match:match[1],strong:r.high}]:[]});
-  const visibleLinks=links.filter(l=>l.type==="Telegram"?opt.tg:opt.external||l.type!=="внешняя");
+  const hasPlatform=links.some(l=>l.type==="платформа подписок")||paidName.test(norm(body.replace(/\S*\.[a-z][a-z]+(?:\/\S*)?/giu," ")+" "+btn.map(x=>x.text).join(" ")));
+  const detected=opt.rules.flatMap(r=>{
+   const match=r.rx.exec(plain);if(!match)return [];
+   if(r.label!==PAID)return [{category:r.label,match:match[1],strong:r.high}];
+   if(!hasPlatform&&!paidExplicit.test(plain))return [];
+   return [{category:r.label,match:match[1],strong:paidCTA.test(plain)}];
+  });
+  const visibleLinks=links.filter(l=>l.type==="Telegram"?opt.tg:opt.external||!["внешняя","платформа подписок"].includes(l.type));
   const strong=detected.filter(x=>x.strong);
   const wantsPin=pinned.has(String(id));const start=body.trimStart().slice(0,132)||"[без текста]";
   let pr=0;
-  if(detected.length||visibleLinks.length) pr=(strong.some(s=>s.category==="Промокод и скидка")||strong.length>=2||(strong.length>0&&links.length>0))?1:2;
+  if(detected.length||visibleLinks.length) pr=(strong.some(s=>s.category==="Промокод и скидка"||s.category===PAID)||strong.length>=2||(strong.length>0&&links.some(l=>l.type!=="платформа подписок")))?1:2;
   else if(opt.media&&media&&!body.trim())pr=3;
   return [{id,date,post_url:postURL(chat,id,opt.user),start,text:body,
    links,buttons:btn.filter(b=>b.text||b.url),matches:detected,priority:pr,
